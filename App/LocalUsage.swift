@@ -3,19 +3,21 @@ import Darwin
 import Foundation
 
 enum LocalUsage {
-    private static var codexHome: URL {
-        if let path = ProcessInfo.processInfo.environment["CODEX_HOME"], path.hasPrefix("/") {
+    private static func codexHome(environment: [String: String]) -> URL {
+        if let path = environment["CODEX_HOME"], path.hasPrefix("/") {
             return URL(filePath: path, directoryHint: .isDirectory)
         }
         return FileManager.default.homeDirectoryForCurrentUser.appending(path: ".codex", directoryHint: .isDirectory)
     }
 
-    static func readToday() throws -> AccountUsage.DailyBucket? {
-        guard let directory = UsageSnapshot.directory else { throw CocoaError(.fileNoSuchFile) }
-        return try readToday(
-            codexHome: codexHome, indexFile: directory.appending(path: "local-usage-index.json"),
-            date: .now, calendar: .localGregorian
-        )
+    static func readToday(environment: [String: String] = ProcessInfo.processInfo.environment) throws -> AccountUsage.DailyBucket? {
+        try UsageStore.withLock("local-usage-index.lock") { directory in
+            try readToday(
+                codexHome: codexHome(environment: environment),
+                indexFile: directory.appending(path: "local-usage-index.json"),
+                date: .now, calendar: .localGregorian
+            )
+        }
     }
 
     static func readToday(codexHome: URL, indexFile: URL, date: Date, calendar: Calendar) throws -> AccountUsage.DailyBucket? {

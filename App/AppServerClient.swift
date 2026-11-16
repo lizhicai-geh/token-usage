@@ -25,8 +25,7 @@ struct AppServerClient: Sendable {
     var environment = ProcessInfo.processInfo.environment
     var timeout: TimeInterval = 20
 
-    static func installed() throws -> Self {
-        let environment = ProcessInfo.processInfo.environment
+    static func installed(environment: [String: String] = ProcessInfo.processInfo.environment) throws -> Self {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let path = (environment["PATH"] ?? "").split(separator: ":").map { "\($0)/codex" }
         let candidates = [environment["CODEX_TOKEN_WIDGET_CLI"]].compactMap { $0 } + path + [
@@ -39,7 +38,7 @@ struct AppServerClient: Sendable {
         guard let executable = candidates.first(where: {
             $0.hasPrefix("/") && FileManager.default.isExecutableFile(atPath: $0)
         }) else { throw AppServerError.cliNotFound }
-        return Self(executable: URL(fileURLWithPath: executable))
+        return Self(executable: URL(fileURLWithPath: executable), environment: environment)
     }
 
     func readUsage() throws -> AccountUsage {

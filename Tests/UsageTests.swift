@@ -59,6 +59,7 @@ enum UsageTests {
         try await checkRateLimitsRefresh(account: usage)
         try await checkRateLimitsPublishFailure(account: usage)
         try await checkManualWidgetReload(account: usage)
+        try await checkBackgroundWidgetRefresh(account: usage)
         print("用量、热力图、额度切换、独立刷新和 App Server RPC 测试通过")
     }
 
@@ -223,7 +224,12 @@ enum UsageTests {
             readAccount: { try await gate.read() },
             readLocal: { .init(startDate: today, tokens: 321) },
             readRateLimits: { try JSONDecoder().decode(AccountRateLimits.self, from: Data(rateLimitsPayload.utf8)) },
-            publish: { saved = $0 }
+            persist: { update in
+                var value = saved ?? UsageSnapshot(usage: cachedAccount, fetchedAt: now.addingTimeInterval(-60))
+                update(&value)
+                saved = value
+                return value
+            }
         )
         let pending = Task { await controller.refreshAccount() }
         await gate.waitForRequest()
@@ -259,7 +265,12 @@ enum UsageTests {
             snapshot: UsageSnapshot(usage: account, rateLimits: limits),
             readAccount: { account }, readLocal: { nil },
             readRateLimits: { throw AppServerError.rpc(code: -32601, message: "Method not found") },
-            publish: { saved = $0 }
+            persist: { update in
+                var value = saved ?? UsageSnapshot(usage: account, rateLimits: limits)
+                update(&value)
+                saved = value
+                return value
+            }
         )
         await controller.refreshRateLimits()
         await controller.refreshAccount()
@@ -269,7 +280,12 @@ enum UsageTests {
 
         let recovered = UsageController(
             snapshot: saved, readAccount: { account }, readLocal: { nil }, readRateLimits: { limits },
-            publish: { saved = $0 }
+            persist: { update in
+                var value = saved ?? UsageSnapshot()
+                update(&value)
+                saved = value
+                return value
+            }
         )
         await recovered.refreshRateLimits()
         try check(saved?.rateLimitsUnavailable == false && recovered.errorMessage == nil, "额度查询恢复后解除不可用状态")
@@ -284,9 +300,12 @@ enum UsageTests {
         let controller = UsageController(
             snapshot: UsageSnapshot(usage: account, rateLimits: cached, rateLimitsUnavailable: false),
             readAccount: { account }, readLocal: { nil }, readRateLimits: { current },
-            publish: { _ in
+            persist: { update in
                 publishAttempts += 1
                 if publishAttempts == 1 { throw CocoaError(.fileWriteOutOfSpace) }
+                var value = UsageSnapshot(usage: account, rateLimits: cached, rateLimitsUnavailable: false)
+                update(&value)
+                return value
             }
         )
 
@@ -310,7 +329,12 @@ enum UsageTests {
             readAccount: { try await gate.read() },
             readLocal: { .init(startDate: "2026-11-04", tokens: 321) },
             readRateLimits: { limits },
-            publish: { saved = $0 },
+            persist: { update in
+                var value = saved ?? UsageSnapshot()
+                update(&value)
+                saved = value
+                return value
+            },
             reloadWidget: { if let saved { reloads.append(saved) } }
         )
         let pending = Task { await controller.refresh() }
@@ -321,6 +345,46 @@ enum UsageTests {
         try check(reloads.count == 1, "手动刷新只通知小组件一次")
         try check(reloads.first?.usage == account && reloads.first?.localToday?.tokens == 321 &&
                   reloads.first?.rateLimits == limits, "通知小组件时三类数据均已保存")
+    }
+
+    @MainActor
+    private static func checkBackgroundWidgetRefresh(account: AccountUsage) async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let limits = try JSONDecoder().decode(AccountRateLimits.self, from: Data(rateLimitsPayload.utf8))
+        let gate = AccountGate()
+        var reloads = 0
+        let controller = UsageController(
+            snapshot: nil, readAccount: { try await gate.read() },
+            readLocal: { .init(startDate: "2026-11-04", tokens: 321) },
+            readRateLimits: { limits },
+            persist: { try UsageStore.update(in: directory, $0) },
+            reloadWidget: { reloads += 1 }
+        )
+        let refresh = Task { await controller.refreshInBackground() }
+        await gate.waitForRequest()
+        let newerTime = Date.now
+        _ = try UsageStore.update(in: directory) {
+            $0.usage = account
+            $0.fetchedAt = newerTime
+            $0.accountUnavailable = false
+        }
+        await gate.finish(.failure(AppServerError.timeout))
+        await refresh.value
+
+        let saved = try require(UsageSnapshot.load(in: directory))
+        try check(saved.usage == account && saved.fetchedAt == newerTime && saved.accountUnavailable == false,
+                  "后台查询失败时保留另一进程刚写入的账户数据")
+        try check(saved.localToday?.tokens == 321 && saved.rateLimits == limits && reloads == 1,
+                  "独立后台刷新保存本机用量和额度，并请求更新小组件")
+
+        let unchanged = UsageController(
+            snapshot: saved, readAccount: { account }, readLocal: { saved.localToday }, readRateLimits: { limits },
+            persist: { try UsageStore.update(in: directory, $0) },
+            reloadWidget: { reloads += 1 }
+        )
+        await unchanged.refreshInBackground()
+        try check(reloads == 1, "快照刚更新时，后台刷新不重复请求小组件更新")
     }
 
     private actor AccountGate {

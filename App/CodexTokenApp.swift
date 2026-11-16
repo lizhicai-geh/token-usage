@@ -1,6 +1,5 @@
 import SwiftUI
 
-@main
 struct CodexTokenApp: App {
     @NSApplicationDelegateAdaptor(UsageController.self) private var controller
 
@@ -23,13 +22,17 @@ private struct CodexTokenWindow: View {
                      activityInteraction: .hover($controller.selectedActivityDay))
                 .frame(width: 346, height: 346)
 
-            if let error = controller.errorMessage {
+            if let error = controller.errorMessage ?? controller.backgroundRefreshError {
                 Text(error)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 340)
                     .textSelection(.enabled)
+            }
+
+            if controller.backgroundRefreshNeedsApproval {
+                Button("允许小组件后台刷新…", action: controller.openBackgroundSettings)
             }
 
             HStack(spacing: 10) {

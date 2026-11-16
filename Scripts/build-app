@@ -10,7 +10,14 @@ icon=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$product/Contents/I
 test -s "$product/Contents/Resources/${icon%.icns}.icns"
 
 mkdir -p dist
-/usr/bin/ditto "$product" 'dist/Token Usage.app'
+staging=$(/usr/bin/mktemp -d "$PWD/dist/.build-app.XXXXXX")
+trap 'rm -rf "$staging"' EXIT
+/usr/bin/ditto "$product" "$staging/Token Usage.app"
+/usr/bin/codesign --verify --deep --strict "$staging/Token Usage.app"
+if [[ -d 'dist/Token Usage.app' ]]; then
+  /bin/mv 'dist/Token Usage.app' "$staging/previous.app"
+fi
+/bin/mv "$staging/Token Usage.app" 'dist/Token Usage.app'
 /usr/bin/touch 'dist/Token Usage.app'
 
 # Xcode registers the build product automatically. Register the dist copy as an
@@ -18,9 +25,16 @@ mkdir -p dist
 lsregister='/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
 app="$PWD/dist/Token Usage.app"
 extension="$app/Contents/PlugIns/CodexTokenWidget.appex"
-"$lsregister" -u "$PWD/$product"
+"$lsregister" -u "$PWD/$product" 2>/dev/null || true
 "$lsregister" -f "$app"
-registered=$(/usr/bin/pluginkit -m -v -i dev.codextoken.app.widget)
+/usr/bin/pluginkit -a "$extension"
+for ((attempt = 0; attempt < 5; attempt++)); do
+  registered=$(/usr/bin/pluginkit -m -v -i dev.codextoken.app.widget || true)
+  if [[ "$registered" == *$'\t'"$extension"$'\n'* ]]; then
+    break
+  fi
+  sleep 1
+done
 if [[ "$registered" != *$'\t'"$extension"$'\n'* ]]; then
   printf '小组件未注册到 %s。当前注册状态：\n%s\n' "$extension" "$registered" >&2
   exit 1

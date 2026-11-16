@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-struct UsageSnapshot: Codable, Sendable {
+struct UsageSnapshot: Codable, Equatable, Sendable {
     var usage: AccountUsage?
     var fetchedAt: Date?
     var localToday: AccountUsage.DailyBucket?
@@ -35,20 +35,13 @@ struct UsageSnapshot: Codable, Sendable {
         }
     }
 
-    private static var file: URL? { directory?.appending(path: "usage.json") }
-
-    static func load() -> Self? {
-        guard let file, let data = try? Data(contentsOf: file) else { return nil }
+    static func load(in directory: URL? = Self.directory) -> Self? {
+        guard let file = directory?.appending(path: "usage.json"),
+              let data = try? Data(contentsOf: file) else { return nil }
         return try? JSONDecoder().decode(Self.self, from: data)
     }
 
-    func save() throws {
-        guard let file = Self.file else { throw CocoaError(.fileNoSuchFile) }
-        try FileManager.default.createDirectory(
-            at: file.deletingLastPathComponent(),
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700]
-        )
-        try JSONEncoder().encode(self).write(to: file, options: .atomic)
+    func save(in directory: URL) throws {
+        try JSONEncoder().encode(self).write(to: directory.appending(path: "usage.json"), options: .atomic)
     }
 }

@@ -805,6 +805,50 @@
         }
       }
     },
+    "允许小组件后台刷新…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Widget Background Refresh…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许小组件后台刷新…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允許小工具背景重新整理…"
+          }
+        }
+      }
+    },
+    "无法启用小组件后台刷新：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t enable widget background refresh: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法启用小组件后台刷新：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法啟用小工具背景重新整理：%@"
+          }
+        }
+      }
+    },
     "立即刷新": {
       "localizations": {
         "en": {
