@@ -14,6 +14,8 @@ struct LCDPanel: View {
     private static let side: CGFloat = 346
     private static let ink = Color(red: 0.065, green: 0.080, blue: 0.069)
     private static let divider = ink.opacity(0.28)
+    private static let allowanceWarning = Color(red: 0.48, green: 0.04, blue: 0.06)
+    private static let lowAllowanceThreshold = 0.10
     private static let screenSize = CGSize(width: 290, height: 290)
     private static let contentFrame = CGRect(x: 28, y: 28, width: screenSize.width, height: screenSize.height)
         .insetBy(dx: 12, dy: 12)
@@ -209,25 +211,28 @@ struct LCDPanel: View {
 
     private var allowanceRing: some View {
         let limits = snapshot?.rateLimits
+        let source = limits?.source
         let available = !allowanceUnavailable
         let progress: Double = {
-            guard available, let limits else { return 0 }
-            switch limits.source {
+            guard available, let limits, let source else { return 0 }
+            switch source {
             case .weekly: return Double(limits.codex.weekly?.remainingPercent ?? 0) / 100
             case .credits: return limits.codex.credits?.hasCredits == true || limits.codex.credits?.unlimited == true ? 1 : 0
             case .unknown: return 0
             }
         }()
+        let isLow = available && source == .weekly && progress <= Self.lowAllowanceThreshold
+        let ringInk = isLow ? Self.allowanceWarning : Self.ink
 
         return ZStack {
-            Circle().stroke(Self.ink.opacity(0.18), lineWidth: 2)
+            Circle().stroke(ringInk.opacity(isLow ? 0.45 : 0.18), lineWidth: 2)
             if progress > 0 {
                 Circle()
                     .trim(from: 0, to: progress)
-                    .stroke(Self.ink.opacity(0.85), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .stroke(ringInk.opacity(0.85), style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }
-            if limits?.source == .credits {
+            if source == .credits {
                 CoinStack()
                     .stroke(Self.ink.opacity(available ? 0.7 : 0.18),
                             style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
