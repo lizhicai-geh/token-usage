@@ -39,6 +39,7 @@ enum UsageTests {
         try check(ActivityCalendar(usage: empty, date: date, calendar: calendar).todayTokens == nil, "缺失数据不显示成零")
         try checkActivityHistory(usage: usage, empty: empty, date: date, calendar: calendar)
         try checkLocalUsage(account: usage, emptyAccount: empty, date: date, calendar: calendar)
+        try checkLocalResponseUsage(date: date, calendar: calendar)
         try check(TokenFormat.lcd(128_600) == .init(digits: "128.6", unit: "K"), "主显示匹配参考格式")
         try check(TokenFormat.lcd(999_999) == .init(digits: "1.0", unit: "M"), "四舍五入后进位")
         try check(TokenFormat.count(36_320_000_000) == "363.2亿", "累计量使用中文单位")
@@ -209,6 +210,69 @@ enum UsageTests {
         try check(zero.todayTokens == 0 && !zero.todayIsLocal, "账户明确返回的零优先")
         let expired = ActivityCalendar(usage: emptyAccount, localToday: local, date: previousDay, calendar: calendar)
         try check(expired.todayTokens == nil && !expired.todayIsLocal, "其他日期的本机快照不能当作今天")
+    }
+
+    private static func checkLocalResponseUsage(date: Date, calendar: Calendar) throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sessions = root.appending(path: "sessions")
+        let archive = root.appending(path: "archived_sessions")
+        for folder in [sessions, archive] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        let legacy = sessions.appending(path: "rollout-legacy.jsonl")
+        let mixed = sessions.appending(path: "rollout-mixed.jsonl")
+        let copy = archive.appending(path: "rollout-copy.jsonl")
+        let beforeMidnight = "2026-11-03T15:59:59Z"
+        let afterMidnight = "2026-11-03T16:00:01Z"
+        let legacyEvents = [
+            tokenEvent(beforeMidnight, total: 100, last: 100),
+            tokenEvent(afterMidnight, total: 150, last: 50),
+            tokenUsageRecord(afterMidnight, id: "", tokens: 999)
+        ]
+        let mixedCounter = tokenEvent(afterMidnight, total: 70, last: 70)
+        for (file, events) in [(legacy, legacyEvents), (mixed, [mixedCounter]), (copy, [mixedCounter])] {
+            try Data().write(to: file)
+            try append(events.joined(separator: "\n") + "\n", to: file, modifiedAt: date)
+        }
+        let index = root.appending(path: "local-index.json")
+        let oldIndex = try JSONSerialization.data(withJSONObject: [
+            "home": root.standardizedFileURL.path, "start": calendar.startOfDay(for: date).timeIntervalSinceReferenceDate,
+            "cursors": [:], "seen": [], "total": 999
+        ])
+        try oldIndex.write(to: index)
+        let fallback = try LocalUsage.readToday(codexHome: root, indexFile: index, date: date, calendar: calendar)
+        try check(fallback?.tokens == 120, "旧索引重建，只含累计事件时维持原统计并对副本去重")
+
+        let todayResponse = tokenUsageRecord("2026-11-03T16:00:02Z", id: "response-today", tokens: 80)
+        try append(todayResponse + "\n", to: mixed, modifiedAt: date)
+        let promoted = try LocalUsage.readToday(codexHome: root, indexFile: index, date: date, calendar: calendar)
+        try check(promoted?.tokens == 130, "读到响应后替换先前的累计值，同时排除归档中的累计事件副本")
+
+        let crossMidnight = sessions.appending(path: "rollout-midnight.jsonl")
+        try Data().write(to: crossMidnight)
+        let responseTimestamp = "2026-11-03T16:00:03.123Z"
+        let events = [
+            tokenUsageRecord(beforeMidnight, id: "response-yesterday", tokens: 200),
+            tokenEvent(afterMidnight, total: 200, last: 200),
+            tokenUsageRecord(responseTimestamp, id: "response-today", tokens: 80),
+            tokenUsageRecord(responseTimestamp, id: "response-other", tokens: 80),
+            tokenUsageRecord(responseTimestamp, id: "response-yesterday", tokens: 200),
+            tokenUsageRecord("2026-11-04T05:00:00Z", id: "response-future", tokens: 600)
+        ]
+        try append(events.joined(separator: "\n") + "\n", to: crossMidnight, modifiedAt: date)
+        try append(tokenEvent(responseTimestamp, total: 150, last: 80) + "\n", to: mixed, modifiedAt: date)
+        let counted = try LocalUsage.readToday(codexHome: root, indexFile: index, date: date, calendar: calendar)
+        try check(counted == .init(startDate: "2026-11-04", tokens: 210),
+                  "不同响应分别计入，有相同 ID 的副本和跨午夜迟到的累计事件均不重复计入")
+        let coldRead = try LocalUsage.readToday(codexHome: root, indexFile: root.appending(path: "fresh-index.json"),
+                                               date: date, calendar: calendar)
+        try check(coldRead == counted, "从头扫描与增量续读得到相同响应总量")
+        let previousDate = calendar.startOfDay(for: date).addingTimeInterval(-0.5)
+        let previousDay = try LocalUsage.readToday(codexHome: root, indexFile: root.appending(path: "yesterday-index.json"),
+                                                  date: previousDate, calendar: calendar)
+        try check(previousDay == .init(startDate: "2026-11-03", tokens: 300),
+                  "按响应时间把午夜前的用量归到前一天")
     }
 
     @MainActor
@@ -422,6 +486,12 @@ enum UsageTests {
     private static func tokenEvent(_ timestamp: String, total: UInt64, last: UInt64) -> String {
         """
         {"timestamp":"\(timestamp)","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":\(total)},"last_token_usage":{"total_tokens":\(last)}}}}
+        """
+    }
+
+    private static func tokenUsageRecord(_ timestamp: String, id: String, tokens: UInt64) -> String {
+        """
+        {"timestamp":"\(timestamp)","type":"token_usage_record","payload":{"response_id":"\(id)","usage":{"total_tokens":\(tokens)},"thread_token_usage":{"total_tokens":9999}}}
         """
     }
 
