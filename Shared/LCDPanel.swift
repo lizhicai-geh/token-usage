@@ -233,7 +233,7 @@ struct LCDPanel: View {
                     .rotationEffect(.degrees(-90))
             }
             if source == .credits {
-                CoinStack()
+                CreditsIcon()
                     .stroke(Self.ink.opacity(available ? 0.7 : 0.18),
                             style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
                     .frame(width: 12, height: 14)
@@ -250,19 +250,20 @@ struct LCDPanel: View {
         .accessibilityElement(children: .ignore)
     }
 
-    private struct CoinStack: Shape {
+    private struct CreditsIcon: Shape {
         func path(in rect: CGRect) -> Path {
             var path = Path()
-            path.addEllipse(in: CGRect(x: 1, y: 1, width: 10, height: 4))
-            path.move(to: CGPoint(x: 1, y: 3))
-            path.addLine(to: CGPoint(x: 1, y: 10.5))
-            path.addCurve(to: CGPoint(x: 11, y: 10.5),
-                          control1: CGPoint(x: 1, y: 13.5), control2: CGPoint(x: 11, y: 13.5))
-            path.addLine(to: CGPoint(x: 11, y: 3))
-            for y: CGFloat in [5.5, 8] {
-                path.move(to: CGPoint(x: 1, y: y))
-                path.addCurve(to: CGPoint(x: 11, y: y),
-                              control1: CGPoint(x: 1, y: y + 3), control2: CGPoint(x: 11, y: y + 3))
+            path.addEllipse(in: CGRect(x: 1, y: 2, width: 6.5, height: 10))
+            path.move(to: CGPoint(x: 4.25, y: 2))
+            path.addLine(to: CGPoint(x: 7.75, y: 2))
+            path.addCurve(to: CGPoint(x: 11, y: 7),
+                          control1: CGPoint(x: 9.55, y: 2), control2: CGPoint(x: 11, y: 4.24))
+            path.addCurve(to: CGPoint(x: 7.75, y: 12),
+                          control1: CGPoint(x: 11, y: 9.76), control2: CGPoint(x: 9.55, y: 12))
+            path.addLine(to: CGPoint(x: 4.25, y: 12))
+            for y: CGFloat in [5, 9] {
+                path.move(to: CGPoint(x: 7.23, y: y))
+                path.addLine(to: CGPoint(x: 10.73, y: y))
             }
             return path.applying(CGAffineTransform(scaleX: rect.width / 12, y: rect.height / 14))
         }
