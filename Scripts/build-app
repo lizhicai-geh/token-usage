@@ -28,8 +28,9 @@ extension="$app/Contents/PlugIns/CodexTokenWidget.appex"
 "$lsregister" -u "$PWD/$product" 2>/dev/null || true
 "$lsregister" -f "$app"
 /usr/bin/pluginkit -a "$extension"
+# 安装目录和 dist 中可以同时注册同版本的小组件。
 for ((attempt = 0; attempt < 5; attempt++)); do
-  registered=$(/usr/bin/pluginkit -m -v -i dev.codextoken.app.widget || true)
+  registered=$(/usr/bin/pluginkit -m -A -D -v -i dev.codextoken.app.widget || true)
   if [[ "$registered" == *$'\t'"$extension"$'\n'* ]]; then
     break
   fi
