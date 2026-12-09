@@ -3,11 +3,11 @@
 原生 macOS 应用和桌面小组件。通过复古液晶面板查看 Codex 今日 Token 用量、近期活动和账户额度。
 
 <p align="center">
-  <img src="docs/widget-preview-small.png" width="158" alt="小号小组件，显示今日 Token 和周额度">
-  <img src="docs/widget-preview-medium.png" width="344" alt="中号小组件，显示今日 Token、周额度和 17 周活动热力图">
+  <img src="docs/widget-preview-small.png" width="158" alt="小号小组件，今日账户用量 128.6K Token，周额度剩余 44%">
+  <img src="docs/widget-preview-medium.png" width="344" alt="中号小组件，左侧显示今日用量和周额度，右侧显示最近 17 周的活动热力图">
 </p>
 <p align="center">
-  <img src="docs/widget-preview.png" width="346" alt="大号小组件，显示今日 Token、周额度、27 周活动热力图和五项账户统计">
+  <img src="docs/widget-preview.png" width="346" alt="大号小组件，上方显示今日用量和周额度圆环，下方显示 27 周活动热力图和五项账户统计">
 </p>
 
 *三张效果图均由项目的 SwiftUI 面板使用同一份内置预览数据渲染。*
