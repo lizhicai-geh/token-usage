@@ -15,7 +15,7 @@ struct LCDPanel: View {
     private static let ink = Color(red: 0.065, green: 0.080, blue: 0.069)
     private static let divider = ink.opacity(0.28)
     private static let allowanceWarning = Color(red: 0.48, green: 0.04, blue: 0.06)
-    private static let lowAllowanceThreshold = 0.10
+    private static let lowAllowanceThreshold = 0.15
     private static let screenSize = CGSize(width: 290, height: 290)
     private static let contentFrame = CGRect(x: 28, y: 28, width: screenSize.width, height: screenSize.height)
         .insetBy(dx: 12, dy: 12)
@@ -222,14 +222,14 @@ struct LCDPanel: View {
             }
         }()
         let isLow = available && source == .weekly && progress <= Self.lowAllowanceThreshold
-        let ringInk = isLow ? Self.allowanceWarning : Self.ink
+        let progressInk = isLow ? Self.allowanceWarning : Self.ink
 
         return ZStack {
-            Circle().stroke(ringInk.opacity(isLow ? 0.45 : 0.18), lineWidth: 2)
+            Circle().stroke(Self.ink.opacity(0.18), lineWidth: 2)
             if progress > 0 {
                 Circle()
                     .trim(from: 0, to: progress)
-                    .stroke(ringInk.opacity(0.85), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .stroke(progressInk.opacity(0.85), style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }
             if source == .credits {
