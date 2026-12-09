@@ -16,12 +16,19 @@ struct LCDPanel: View {
     private static let divider = ink.opacity(0.28)
     private static let allowanceWarning = Color(red: 0.48, green: 0.04, blue: 0.06)
     private static let lowAllowanceThreshold = 0.15
-    private static let screenSize = CGSize(width: 290, height: 290)
-    private static let contentFrame = CGRect(x: 28, y: 28, width: screenSize.width, height: screenSize.height)
-        .insetBy(dx: 12, dy: 12)
+    private static let outerBezelWidth: CGFloat = 8
+    private static let innerBezelWidth: CGFloat = 4
+    private static let bezelWidth = outerBezelWidth + innerBezelWidth
+    private static let appBezelInset: CGFloat = 9
+    private static let widgetBezelInset: CGFloat = 3
+    private static let fullDesignScreenInset: CGFloat = 28
+    private static let compactDesignScreenInset: CGFloat = 9
+    private static let contentFrame = CGRect(x: 0, y: 0, width: side, height: side)
+        .insetBy(dx: fullDesignScreenInset + 12, dy: fullDesignScreenInset + 12)
     private static let mediumWeekCount = 17
 
-    private var compactBezel: Bool { layout == .large }
+    private var isCompact: Bool { layout == .small || layout == .medium }
+
     private var panelSize: CGSize {
         switch layout {
         case .small: CGSize(width: 158, height: 158)
@@ -38,11 +45,22 @@ struct LCDPanel: View {
     var body: some View {
         GeometryReader { geometry in
             let size = panelSize
-            let scale = min(geometry.size.width / size.width, geometry.size.height / size.height)
-            face
-                .frame(width: size.width, height: size.height)
-                .scaleEffect(scale)
-                .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+            let bezelInset = layout == .app ? Self.appBezelInset : Self.widgetBezelInset
+            let screenInset = bezelInset + Self.bezelWidth
+            let designScreenInset = isCompact ? Self.compactDesignScreenInset : Self.fullDesignScreenInset
+            let scale = max(0, min(
+                (geometry.size.width - 2 * screenInset) / (size.width - 2 * designScreenInset),
+                (geometry.size.height - 2 * screenInset) / (size.height - 2 * designScreenInset)
+            ))
+
+            ZStack {
+                bezel.padding(bezelInset)
+
+                face
+                    .frame(width: size.width, height: size.height)
+                    .scaleEffect(scale)
+                    .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+            }
         }
         .environment(\.colorScheme, .light)
     }
@@ -57,16 +75,10 @@ struct LCDPanel: View {
         let readout = TokenFormat.lcd(activity.todayTokens)
 
         return Group {
-            if layout == .small || layout == .medium {
+            if isCompact {
                 compactFace(activity: activity, calendar: calendar, readout: readout)
             } else {
-                ZStack(alignment: .topLeading) {
-                    bezel
-                    screenContent(activity: activity, calendar: calendar, readout: readout)
-                        .frame(width: Self.side, height: Self.side)
-                        // Leave a 12-point bezel in widgets; retain the app's 28-point bezel.
-                        .scaleEffect(compactBezel ? (Self.side - 24) / Self.screenSize.width : 1)
-                }
+                screenContent(activity: activity, calendar: calendar, readout: readout)
             }
         }
         .foregroundStyle(Self.ink)
@@ -75,43 +87,37 @@ struct LCDPanel: View {
     private func compactFace(activity: ActivityCalendar, calendar: Calendar,
                              readout: TokenFormat.Readout) -> some View {
         let dateStyle = UsageLocale.dateStyle(calendar: calendar)
-        return ZStack {
-            outerBezel(cornerRadius: 24).padding(3)
-            innerBezel(cornerRadius: 15).padding(6)
-            screenSurface.padding(9)
-
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 5) {
-                        Text(date.formatted(dateStyle.month(.twoDigits).day(.twoDigits))).monospacedDigit()
-                        Text(date.formatted(dateStyle.weekday(.wide)))
-                    }
-                    .font(.system(size: 10, weight: .semibold))
-                    .lineLimit(1)
-
-                    tokenReadout(readout, activity: activity).frame(height: 40)
-                    Text(todayLabel(activity))
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .accessibilityHidden(true)
-
-                    Rectangle().fill(Self.divider).frame(height: 0.65)
-                        .accessibilityHidden(true)
-                    compactAllowance
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    Text(date.formatted(dateStyle.month(.twoDigits).day(.twoDigits))).monospacedDigit()
+                    Text(date.formatted(dateStyle.weekday(.wide)))
                 }
-                .frame(width: 122)
+                .font(.system(size: 10, weight: .semibold))
+                .lineLimit(1)
 
-                if layout == .medium {
-                    Rectangle().fill(Self.divider).frame(width: 0.65, height: 104)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("最近 \(Self.mediumWeekCount) 周活动")
-                            .font(.system(size: 11, weight: .semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        ActivityGrid(activity: activity, calendar: calendar, ink: Self.ink, interaction: activityInteraction)
-                    }
+                tokenReadout(readout, activity: activity).frame(height: 40)
+                Text(todayLabel(activity))
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .accessibilityHidden(true)
+
+                Rectangle().fill(Self.divider).frame(height: 0.65)
+                    .accessibilityHidden(true)
+                compactAllowance
+            }
+            .frame(width: 122)
+
+            if layout == .medium {
+                Rectangle().fill(Self.divider).frame(width: 0.65, height: 104)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("最近 \(Self.mediumWeekCount) 周活动")
+                        .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    ActivityGrid(activity: activity, calendar: calendar, ink: Self.ink, interaction: activityInteraction)
                 }
             }
         }
@@ -147,7 +153,6 @@ struct LCDPanel: View {
     private func screenContent(activity: ActivityCalendar, calendar: Calendar, readout: TokenFormat.Readout) -> some View {
         let dateStyle = UsageLocale.dateStyle(calendar: calendar)
         return ZStack(alignment: .topLeading) {
-            screen
             VStack(alignment: .leading, spacing: 2) {
                 Text(date.formatted(dateStyle.month(.twoDigits).day(.twoDigits)))
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
@@ -299,42 +304,31 @@ struct LCDPanel: View {
             .overlay { bubble.strokeBorder(Color(white: 0.23), lineWidth: 1) }
     }
 
-    private var bezel: some View {
-        ZStack {
-            outerBezel(cornerRadius: 35)
-                .frame(width: compactBezel ? 338 : 328, height: compactBezel ? 338 : 328)
-                .position(x: 173, y: 173)
+    @ViewBuilder private var bezel: some View {
+        if layout == .app {
+            bezel(in: RoundedRectangle(cornerRadius: 35))
+        } else {
+            bezel(in: ContainerRelativeShape())
+        }
+    }
 
-            innerBezel(cornerRadius: 18)
-                .frame(width: compactBezel ? 330 : 303, height: compactBezel ? 330 : 303)
-                .position(x: 173, y: 173)
+    private func bezel(in shape: some InsettableShape) -> some View {
+        ZStack {
+            shape
+                .fill(.linearGradient(colors: [Color(white: 0.93), Color(white: 0.982), Color(white: 0.91)],
+                                      startPoint: .top, endPoint: .bottom))
+                .overlay { shape.strokeBorder(.white.opacity(0.75), lineWidth: 1) }
+
+            shape.inset(by: Self.outerBezelWidth)
+                .fill(.linearGradient(colors: [Color(white: 0.76), .white], startPoint: .top, endPoint: .bottom))
+
+            screenSurface(in: shape.inset(by: Self.bezelWidth))
         }
         .accessibilityHidden(true)
     }
 
-    private func outerBezel(cornerRadius: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius)
-        return shape
-            .fill(.linearGradient(colors: [Color(white: 0.93), Color(white: 0.982), Color(white: 0.91)],
-                                  startPoint: .top, endPoint: .bottom))
-            .overlay { shape.strokeBorder(.white.opacity(0.75), lineWidth: 1) }
-            .accessibilityHidden(true)
-    }
-
-    private func innerBezel(cornerRadius: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: cornerRadius)
-            .fill(.linearGradient(colors: [Color(white: 0.76), .white], startPoint: .top, endPoint: .bottom))
-            .accessibilityHidden(true)
-    }
-
-    private var screen: some View {
-        screenSurface
-            .frame(width: Self.screenSize.width, height: Self.screenSize.height)
-            .position(x: 173, y: 173)
-    }
-
-    private var screenSurface: some View {
-        RoundedRectangle(cornerRadius: 12)
+    private func screenSurface(in shape: some InsettableShape) -> some View {
+        shape
             .fill(
                 .linearGradient(
                     colors: [Color(red: 0.56, green: 0.58, blue: 0.56), Color(red: 0.60, green: 0.61, blue: 0.58)],
@@ -350,16 +344,14 @@ struct LCDPanel: View {
                     }
                     context.fill(lines, with: .color(.black.opacity(0.026)))
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .clipShape(shape)
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(
-                        .linearGradient(colors: [.black.opacity(0.50), .black.opacity(0.26), .white.opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 1.3
-                    )
+                shape.strokeBorder(
+                    .linearGradient(colors: [.black.opacity(0.50), .black.opacity(0.26), .white.opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 1.3
+                )
             }
-            .accessibilityHidden(true)
     }
 
     private func rule(at y: CGFloat) -> some View {
