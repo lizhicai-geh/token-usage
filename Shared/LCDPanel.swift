@@ -68,7 +68,7 @@ struct LCDPanel: View {
     private var face: some View {
         let calendar = Calendar.localGregorian
         let activity = ActivityCalendar(
-            usage: snapshot?.usage, localToday: snapshot?.localToday, preferLocalToday: snapshot?.accountUnavailable == true,
+            usage: snapshot?.usage, localToday: snapshot?.localToday,
             date: date, calendar: calendar, includeHistory: includesActivityHistory,
             weekCount: layout == .medium ? Self.mediumWeekCount : ActivityCalendar.weekCount
         )

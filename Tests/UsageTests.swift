@@ -203,11 +203,16 @@ enum UsageTests {
         let fallback = ActivityCalendar(usage: emptyAccount, localToday: local, date: date, calendar: calendar)
         try check(fallback.todayTokens == 220 && fallback.todayIsLocal, "账户缺当天时显示本机数据")
         let preferred = ActivityCalendar(usage: account, localToday: local, date: date, calendar: calendar)
-        try check(preferred.todayTokens == 128_600 && !preferred.todayIsLocal, "账户当天记录优先")
+        try check(preferred.todayTokens == 220 && preferred.todayIsLocal, "本机优先，即使账户值更大")
+        let busy = AccountUsage.DailyBucket(startDate: calendar.usageDateKey(for: date), tokens: 163_405_465)
+        let delayed = AccountUsage(summary: account.summary, dailyUsageBuckets: [.init(startDate: busy.startDate, tokens: 16_998_084)])
+        let current = ActivityCalendar(usage: delayed, localToday: busy, date: date, calendar: calendar)
+        try check(current.todayTokens == busy.tokens && current.todayIsLocal && current.peak == 16_998_084,
+                  "账户返回较小的当天用量时保留本机读数，热图只使用账户数据")
         let previousDay = try require(calendar.date(byAdding: .day, value: -1, to: date))
         let localPreviousDay = AccountUsage.DailyBucket(startDate: "2026-11-03", tokens: 100)
         let zero = ActivityCalendar(usage: account, localToday: localPreviousDay, date: previousDay, calendar: calendar)
-        try check(zero.todayTokens == 0 && !zero.todayIsLocal, "账户明确返回的零优先")
+        try check(zero.todayTokens == 100 && zero.todayIsLocal, "账户零值不覆盖本机")
         let expired = ActivityCalendar(usage: emptyAccount, localToday: local, date: previousDay, calendar: calendar)
         try check(expired.todayTokens == nil && !expired.todayIsLocal, "其他日期的本机快照不能当作今天")
     }
@@ -305,7 +310,7 @@ enum UsageTests {
         await pending.value
         try check(saved?.localToday?.tokens == 321 && saved?.accountUnavailable == true, "账户超时后保留本机数据")
         let duringTimeout = ActivityCalendar(
-            usage: saved?.usage, localToday: saved?.localToday, preferLocalToday: saved?.accountUnavailable == true, date: now
+            usage: saved?.usage, localToday: saved?.localToday, date: now
         )
         try check(duringTimeout.todayTokens == 321 && duringTimeout.todayIsLocal, "超时时主数字优先使用本机数据")
 
@@ -315,10 +320,10 @@ enum UsageTests {
         await retry.value
         let updated = try require(saved)
         let displayed = ActivityCalendar(
-            usage: updated.usage, localToday: updated.localToday, preferLocalToday: updated.accountUnavailable == true,
+            usage: updated.usage, localToday: updated.localToday,
             date: now, calendar: .localGregorian
         )
-        try check(displayed.todayTokens == 900 && !displayed.todayIsLocal && updated.localToday?.tokens == 321, "账户数据回来自动切换来源")
+        try check(displayed.todayTokens == 321 && displayed.todayIsLocal && updated.usage == currentAccount, "账户恢复后更新账户统计并保留本机主读数")
     }
 
     @MainActor

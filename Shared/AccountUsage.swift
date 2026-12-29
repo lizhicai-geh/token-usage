@@ -36,7 +36,7 @@ struct ActivityCalendar {
     let weeks: [Week]
     let peak: UInt64
 
-    init(usage: AccountUsage?, localToday: AccountUsage.DailyBucket? = nil, preferLocalToday: Bool = false,
+    init(usage: AccountUsage?, localToday: AccountUsage.DailyBucket? = nil,
          date: Date, calendar: Calendar = .localGregorian, includeHistory: Bool = false,
          weekCount: Int = ActivityCalendar.weekCount) {
         let tokensByDate = Dictionary(
@@ -47,8 +47,8 @@ struct ActivityCalendar {
         let todayKey = calendar.usageDateKey(for: today)
         let accountTokens = tokensByDate[todayKey]
         let localTokens = localToday.flatMap { $0.startDate == todayKey ? $0.tokens : nil }
-        todayIsLocal = localTokens != nil && (preferLocalToday || accountTokens == nil)
-        todayTokens = todayIsLocal ? localTokens : accountTokens
+        todayIsLocal = localTokens != nil
+        todayTokens = localTokens ?? accountTokens
 
         let daysSinceMonday = (calendar.component(.weekday, from: today) + 5) % 7
         var visibleWeeks = weekCount
